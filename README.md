@@ -97,6 +97,9 @@ claim that recipient-private ciphertext is a publicly decodable BAM message.
 - A send is shown as successful only after a matching included transaction.
 - Receiving advances its cursor only after every declaration in the bounded
   scan verifies; the stored block hash detects reorgs on the next refresh.
+  Dense ranges are retried with shorter contiguous prefixes (at most twelve
+  discovery scans per refresh); each successful prefix can be followed by the
+  next refresh. A single block above the declaration limit still fails closed.
 - Blob commitment-derived versioned hashes and KZG proofs are verified before
   batch parsing or decryption.
 - Decrypted text is inserted with `textContent`, not interpreted as HTML.

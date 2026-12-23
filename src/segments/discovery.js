@@ -143,7 +143,8 @@ export async function discoverBlobMailSegments({
     }]),
     rpc('eth_getBlockByNumber', [quantityHex(toBlock, 'toBlock'), false]),
   ])
-  if (!Array.isArray(rawLogs) || rawLogs.length > SEGMENT_DISCOVERY_LIMITS.maxLogsPerScan) {
+  if (!Array.isArray(rawLogs)) fail('INVALID_RPC_RESPONSE', 'discovery logs must be an array')
+  if (rawLogs.length > SEGMENT_DISCOVERY_LIMITS.maxLogsPerScan) {
     fail('LOG_LIMIT_EXCEEDED', `discovery accepts at most ${SEGMENT_DISCOVERY_LIMITS.maxLogsPerScan} logs per scan`)
   }
   if (!boundaryBlock || quantity(boundaryBlock.number, 'boundary block number') !== toBlock) {
