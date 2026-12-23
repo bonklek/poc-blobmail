@@ -212,20 +212,30 @@ export function startMvpClient({ root = document.querySelector('#app'), storage 
       } else if (action === 'send') {
         refs.sendResult.textContent = 'Resolving and encrypting…'
         const reader = mainnetReader()
+        const recipient = refs.recipient.value.trim()
+        const text = refs.message.value
         const result = await sendBlobMailMessage({
-          recipient: refs.recipient.value.trim(), text: refs.message.value,
+          recipient, text,
           readEnsText: reader.readEnsText, readGweiText: reader.readGweiText,
           batcher: createBatcherClient({ endpoint: settings.batcher }),
         })
-        const vault = session.getVault()
-        const outbox = [{
-          entryId: result.entryId, body: refs.message.value, recipient: refs.recipient.value.trim(),
-          submittedAt: new Date().toISOString(), status: 'included', batchId: result.batchId,
-          transactionHash: result.transactionHash,
-        }, ...vault.mailbox.outbox.filter(({ entryId }) => entryId !== result.entryId)].slice(0, 128)
-        await saveMailbox({ ...vault.mailbox, outbox })
-        refs.message.value = ''; refs.byteCount.textContent = '0 / 480 bytes'
-        refs.sendResult.textContent = `Included: ${result.transactionHash}`
+        const included = `Included: ${result.transactionHash}`
+        refs.sendResult.textContent = included
+        if (refs.recipient.value.trim() === recipient && refs.message.value === text) {
+          refs.message.value = ''; refs.byteCount.textContent = '0 / 480 bytes'
+        }
+        try {
+          const vault = session.getVault()
+          const outbox = [{
+            entryId: result.entryId, body: text, recipient,
+            submittedAt: new Date().toISOString(), status: 'included', batchId: result.batchId,
+            transactionHash: result.transactionHash,
+          }, ...vault.mailbox.outbox.filter(({ entryId }) => entryId !== result.entryId)].slice(0, 128)
+          await saveMailbox({ ...vault.mailbox, outbox })
+        } catch {
+          // Publication has already succeeded; a local failure is not a failed send.
+          refs.sendResult.textContent = `${included}. Local encrypted history was not saved. Do not resend this message.`
+        }
       } else if (action === 'check') {
         refs.checkResult.textContent = 'Discovering declarations and verifying sidecars…'
         const vault = session.getVault()
