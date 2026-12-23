@@ -1,5 +1,5 @@
 import { scanBatch } from '../protocol/index.js'
-import { discoverBlobMailSegments } from '../segments/index.js'
+import { discoverBlobMailSegments, SEGMENT_DISCOVERY_LIMITS } from '../segments/index.js'
 import { replaySepoliaBlobTransaction } from '../sidecars/replay.js'
 
 export const MAILBOX_RECEIVE_LIMITS = Object.freeze({
@@ -48,13 +48,19 @@ export async function refreshMailbox({
   if (!identity?.privateKey) fail('INVALID_IDENTITY', 'an unlocked recipient identity is required')
   const seen = normalizeIds(existingEntryIds)
   let discovery
-  try {
-    discovery = await discover({ requestRpc, fromBlock, anchor })
-  } catch (cause) {
-    fail(cause?.code ?? 'DISCOVERY_FAILED', 'segment discovery failed without advancing the mailbox cursor', cause)
-  }
-  if (discovery.declarations.length > MAILBOX_RECEIVE_LIMITS.maxDeclarationsPerRefresh) {
-    fail('DECLARATION_LIMIT_EXCEEDED', `one refresh accepts at most ${MAILBOX_RECEIVE_LIMITS.maxDeclarationsPerRefresh} declarations`)
+  // Retrying shorter, contiguous prefixes preserves both the replay budget and
+  // cursor atomicity. At most 12 scans for the 2,048-block discovery limit.
+  for (let maxBlocks = SEGMENT_DISCOVERY_LIMITS.maxBlocksPerScan; ; maxBlocks = Math.floor(maxBlocks / 2)) {
+    try {
+      discovery = await discover({ requestRpc, fromBlock, anchor, maxBlocks })
+    } catch (cause) {
+      if (cause?.code === 'LOG_LIMIT_EXCEEDED' && maxBlocks > 1) continue
+      fail(cause?.code ?? 'DISCOVERY_FAILED', 'segment discovery failed without advancing the mailbox cursor', cause)
+    }
+    if (discovery.declarations.length <= MAILBOX_RECEIVE_LIMITS.maxDeclarationsPerRefresh) break
+    if (maxBlocks === 1 || discovery.scanned?.toBlock === fromBlock) {
+      fail('DECLARATION_LIMIT_EXCEEDED', `one refresh accepts at most ${MAILBOX_RECEIVE_LIMITS.maxDeclarationsPerRefresh} declarations in a single block`)
+    }
   }
 
   const messages = []
