@@ -79,6 +79,14 @@ export async function refreshMailbox({
     } catch (cause) {
       fail(cause?.code ?? 'SIDECAR_REPLAY_FAILED', 'a discovered segment failed verification; cursor was not advanced', cause)
     }
+    // The declaration and independently replayed transaction must refer to
+    // the same canonical block before accepting its contents or advancing.
+    const provenance = verified?.provenance
+    if (!provenance || provenance.transactionHash !== declaration.transactionHash
+      || provenance.blockNumber !== declaration.blockNumber
+      || provenance.blockHash !== declaration.blockHash) {
+      fail('DECLARATION_REPLAY_MISMATCH', 'verified transaction provenance does not match the discovered declaration; cursor was not advanced')
+    }
     let scanned
     try {
       scanned = await scanBatch({ batchBytes: verified.payload, recipientIdentity: identity })
